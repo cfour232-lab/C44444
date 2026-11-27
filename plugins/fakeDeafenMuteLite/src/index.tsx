@@ -3,9 +3,7 @@ import { findByProps, findByStoreName } from "@vendetta/metro";
 import { FluxDispatcher, ReactNative } from "@vendetta/metro/common";
 import { storage } from "@vendetta/plugin";
 import { useProxy } from "@vendetta/storage";
-import { getAssetIDByName } from "@vendetta/ui/assets";
 import { Forms } from "@vendetta/ui/components";
-import { showToast } from "@vendetta/ui/toasts";
 
 const { ScrollView } = ReactNative;
 const { FormSection, FormSwitchRow } = Forms;
@@ -16,6 +14,7 @@ const PermissionStore = findByStoreName("PermissionStore");
 const VoiceStateStore = findByStoreName("VoiceStateStore");
 const SelectedChannelStore = findByStoreName("SelectedChannelStore");
 const VoiceActions = findByProps("selectVoiceChannel", "disconnect");
+const BotMessages = findByProps("sendBotMessage");
 
 // BigInt() instead of 1n literals so the build target never chokes on them
 const CONNECT = BigInt(1048576); // 1 << 20
@@ -28,8 +27,18 @@ let origSend: typeof WebSocket.prototype.send;
 let followUserId = "";
 let unregs: Array<() => void> = [];
 
-const ok = (msg: string) => showToast(msg, getAssetIDByName("Check"));
-const fail = (msg: string) => showToast(msg, getAssetIDByName("Small"));
+// Local-only message (only you see it). No showToast: it crashes ToastContainer on some builds.
+function say(msg: string, channelId?: string) {
+    try {
+        const id = channelId ?? SelectedChannelStore.getChannelId();
+        if (id) BotMessages.sendBotMessage(id, msg);
+    } catch {}
+}
+
+let replyTo: string | undefined;
+const note = (msg: string) => {
+    if (replyTo || storage.notifyAuto) say(msg, replyTo);
+};
 
 function can(perm: bigint, channel: any) {
     try {
@@ -66,32 +75,32 @@ function triggerFollow(userChannelId: string | null = getUserChannelId(followUse
     const myChanId = SelectedChannelStore.getVoiceChannelId();
 
     if (userChannelId) {
-        if (userChannelId === myChanId) return fail("You are already in the same channel");
+        if (userChannelId === myChanId) return note("You are already in the same channel");
 
         const channel = ChannelStore.getChannel(userChannelId);
-        if (!channel) return fail("Unable to access the followed user's voice channel");
+        if (!channel) return note("Unable to access the followed user's voice channel");
 
         // type 1 = DM call
         if (channel.type !== 1 && !can(CONNECT, channel)) {
-            return fail("Insufficient permissions to enter the voice channel");
+            return note("Insufficient permissions to enter the voice channel");
         }
 
         const count = channelMemberCount(userChannelId);
         if (channel.userLimit && count !== null && count >= channel.userLimit && !can(MOVE_MEMBERS, channel)) {
-            return fail("Channel is full");
+            return note("Channel is full");
         }
 
         VoiceActions.selectVoiceChannel(userChannelId);
-        ok("Followed user into a new voice channel");
+        note("Followed user into a new voice channel");
     } else if (myChanId) {
         if (storage.followLeave) {
             VoiceActions.disconnect();
-            ok("Followed user left, disconnected");
+            note("Followed user left, disconnected");
         } else {
-            fail("Followed user left, but not following disconnect");
+            note("Followed user left, but not following disconnect");
         }
     } else {
-        fail("Followed user is not in a voice channel");
+        note("Followed user is not in a voice channel");
     }
 }
 
@@ -178,6 +187,12 @@ function Settings() {
                     value={storage.channelFull}
                     onValueChange={(v: boolean) => (storage.channelFull = v)}
                 />
+                <FormSwitchRow
+                    label="Show messages for automatic follows"
+                    subLabel="Local message in the current chat each time the plugin moves you"
+                    value={storage.notifyAuto}
+                    onValueChange={(v: boolean) => (storage.notifyAuto = v)}
+                />
             </FormSection>
         </ScrollView>
     );
@@ -191,6 +206,7 @@ export const onLoad = () => {
     storage.autoMoveBack ??= false;
     storage.autoRejoin ??= false;
     storage.channelFull ??= true;
+    storage.notifyAuto ??= false;
 
     followUserId = "";
     lastChannelId = SelectedChannelStore.getVoiceChannelId() ?? null;
@@ -241,9 +257,9 @@ export const onLoad = () => {
             type: 1,
             inputType: 1,
             options: [],
-            execute: () => {
+            execute: (_args: any[], ctx: any) => {
                 fakeMute = !fakeMute;
-                ok(`Fake mute ${fakeMute ? "ON" : "OFF"}`);
+                say(`Fake mute ${fakeMute ? "ON" : "OFF"}`, ctx?.channel?.id);
             },
         }),
         registerCommand({
@@ -255,9 +271,9 @@ export const onLoad = () => {
             type: 1,
             inputType: 1,
             options: [],
-            execute: () => {
+            execute: (_args: any[], ctx: any) => {
                 fakeDeaf = !fakeDeaf;
-                ok(`Fake deafen ${fakeDeaf ? "ON" : "OFF"}`);
+                say(`Fake deafen ${fakeDeaf ? "ON" : "OFF"}`, ctx?.channel?.id);
             },
         }),
         registerCommand({
@@ -278,20 +294,26 @@ export const onLoad = () => {
                     required: true,
                 },
             ],
-            execute: (args: any[]) => {
+            execute: (args: any[], ctx: any) => {
+                const chan = ctx?.channel?.id;
                 const id = args.find((a) => a.name === "user")?.value;
-                if (!id) return fail("No user given");
-                if (id === UserStore.getCurrentUser()?.id) return fail("You can't follow yourself");
+                if (!id) return say("No user given", chan);
+                if (id === UserStore.getCurrentUser()?.id) return say("You can't follow yourself", chan);
 
                 const same = followUserId === id;
                 followUserId = id;
                 const name = UserStore.getUser(id)?.username ?? id;
 
-                if (same) {
-                    triggerFollow(); // /follow on the same user = manual trigger
-                } else {
-                    ok(`Following ${name}`);
-                    if (storage.executeOnFollow) triggerFollow();
+                replyTo = chan;
+                try {
+                    if (same) {
+                        triggerFollow(); // /follow on the same user = manual trigger
+                    } else {
+                        say(`Following ${name}`, chan);
+                        if (storage.executeOnFollow) triggerFollow();
+                    }
+                } finally {
+                    replyTo = undefined;
                 }
             },
         }),
@@ -304,10 +326,10 @@ export const onLoad = () => {
             type: 1,
             inputType: 1,
             options: [],
-            execute: () => {
-                if (!followUserId) return fail("You are not following anyone");
+            execute: (_args: any[], ctx: any) => {
+                if (!followUserId) return say("You are not following anyone", ctx?.channel?.id);
                 followUserId = "";
-                ok("Unfollowed");
+                say("Unfollowed", ctx?.channel?.id);
             },
         })
     );
