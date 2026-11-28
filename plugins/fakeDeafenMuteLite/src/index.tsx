@@ -28,8 +28,10 @@ const MAX_PER_PASS = 15; // max channels in one /fi9 pass
 const MAX_ROUNDS = 3;
 
 const running = new Map<string, { stop: boolean }>(); // /fi9 per guild
-const drags = new Map<string, string>(); // /drag: guildId -> userId
+const drags = new Map<string, string>(); // /drag: guildId -> userId (also saved in storage.drags)
 const dragTimers = new Map<string, any>();
+const lastDragAt = new Map<string, number>();
+const DRAG_MIN_GAP_MS = 1500; // never move the same person more often than this
 
 let fakeMute = false;
 let fakeDeaf = false;
@@ -287,24 +289,37 @@ async function dragNow(guildId: string, userId: string, reply?: (m: string) => v
     }
 }
 
+function scheduleDrag(guildId: string, target: string) {
+    // debounce quick hopping + keep a minimum gap between moves
+    clearTimeout(dragTimers.get(guildId));
+    const wait = Math.max(600, DRAG_MIN_GAP_MS - (Date.now() - (lastDragAt.get(guildId) ?? 0)));
+    dragTimers.set(
+        guildId,
+        setTimeout(() => {
+            dragTimers.delete(guildId);
+            if (drags.get(guildId) !== target) return;
+            lastDragAt.set(guildId, Date.now());
+            dragNow(guildId, target);
+        }, wait)
+    );
+}
+
 function onDragVoiceUpdates({ voiceStates }: { voiceStates: any[] }) {
     if (!drags.size) return;
     const myId = UserStore.getCurrentUser()?.id;
 
     for (const { userId, channelId, oldChannelId, guildId } of voiceStates) {
-        if (userId !== myId || !channelId || channelId === oldChannelId) continue;
-        const target = guildId ? drags.get(guildId) : undefined;
+        if (!guildId || !channelId || channelId === oldChannelId) continue;
+        const target = drags.get(guildId);
         if (!target) continue;
 
-        // wait a moment so quick channel hopping only drags once, to the last channel
-        clearTimeout(dragTimers.get(guildId));
-        dragTimers.set(
-            guildId,
-            setTimeout(() => {
-                dragTimers.delete(guildId);
-                if (drags.get(guildId) === target) dragNow(guildId, target);
-            }, 600)
-        );
+        if (userId === myId) {
+            // I joined / switched channel -> bring them
+            scheduleDrag(guildId, target);
+        } else if (userId === target && channelId !== SelectedChannelStore.getVoiceChannelId()) {
+            // they joined voice or went somewhere else -> bring them back to me
+            scheduleDrag(guildId, target);
+        }
     }
 }
 
@@ -363,6 +378,12 @@ export const onLoad = () => {
     storage.autoRejoin ??= false;
     storage.channelFull ??= true;
     storage.notifyAuto ??= false;
+    storage.drags ??= {};
+
+    // /drag stays on after restarting the app
+    drags.clear();
+    for (const [g, u] of Object.entries<string>(storage.drags)) drags.set(g, u);
+    for (const [g, u] of drags) setTimeout(() => dragNow(g, u), 2000);
 
     followUserId = "";
     lastChannelId = SelectedChannelStore.getVoiceChannelId() ?? null;
@@ -581,8 +602,9 @@ export const onLoad = () => {
                 if (userId === UserStore.getCurrentUser()?.id) return reply("You can't drag yourself");
 
                 drags.set(guildId, userId);
+                storage.drags = { ...(storage.drags ?? {}), [guildId]: userId };
                 const name = UserStore.getUser(userId)?.username ?? userId;
-                reply(`Dragging ${name} with you (/undrag to stop)`);
+                reply(`Dragging ${name} with you, stays on until /undrag (even after restarting the app)`);
                 dragNow(guildId, userId, reply); // bring them to your current channel right away
             },
         }),
@@ -599,6 +621,9 @@ export const onLoad = () => {
                 const guildId = ctx?.guild?.id ?? ctx?.channel?.guild_id;
                 if (!guildId || !drags.has(guildId)) return say("Not dragging anyone", ctx?.channel?.id);
                 drags.delete(guildId);
+                const rest = { ...(storage.drags ?? {}) };
+                delete rest[guildId];
+                storage.drags = rest;
                 clearTimeout(dragTimers.get(guildId));
                 dragTimers.delete(guildId);
                 say("Stopped dragging", ctx?.channel?.id);
@@ -613,7 +638,8 @@ export const onUnload = () => {
     FluxDispatcher.unsubscribe("VOICE_STATE_UPDATES", onDragVoiceUpdates);
     dragTimers.forEach((t) => clearTimeout(t));
     dragTimers.clear();
-    drags.clear();
+    lastDragAt.clear();
+    drags.clear(); // only memory: storage.drags is kept so it comes back on next load
     running.forEach((st) => (st.stop = true));
     running.clear();
     unregs.forEach((u) => u());
@@ -622,4 +648,4 @@ export const onUnload = () => {
     fakeDeaf = false;
     followUserId = "";
     lastChannelId = undefined;
-}; 
+};
