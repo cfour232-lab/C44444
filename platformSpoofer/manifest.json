@@ -1,0 +1,1 @@
+{"name":"PlatformSpoofer","description":"Spoof what platform you show up on (Desktop, Web, Mobile, Console, VR). Port of the Vencord PlatformSpoofer plugin. /platform, /reconnect","authors":[{"name":"You","id":"0"}],"main":"index.js","vendetta":{"icon":"ic_mobile"},"hash":"3114db8b82615afeea398ace5d4d579c3a3511b3ac5a3a3aae66c1b4be3c2832"}
