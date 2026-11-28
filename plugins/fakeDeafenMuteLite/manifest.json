@@ -1,6 +1,6 @@
 {
-    "name": "Fi9",
-    "description": "Wake-up command: /fi9 @user moves a person through the voice channels of the server, then puts them back. Needs the Move Members permission. /fi9stop cancels.",
+    "name": "FakeDeafenMuteLite",
+    "description": "Fake mute/deafen (/fakemute, /fakedeafen), follow a user into voice (/follow, /unfollow), wake-up (/fi9, /fi9stop) and drag (/drag, /undrag, needs Move Members).",
     "authors": [
         {
             "name": "You",
@@ -9,6 +9,6 @@
     ],
     "main": "src/index.tsx",
     "vendetta": {
-        "icon": "ic_notification_settings"
+        "icon": "ic_mute"
     }
 }
