@@ -16,7 +16,7 @@ const SelectedChannelStore = findByStoreName("SelectedChannelStore");
 const VoiceActions = findByProps("selectVoiceChannel", "disconnect");
 const BotMessages = findByProps("sendBotMessage");
 const GuildChannelStore = findByStoreName("GuildChannelStore");
-const RestAPI = findByProps("getAPIBaseURL", "get");
+const RestAPI = findByProps("getAPIBaseURL", "get") ?? findByProps("patch", "post", "put");
 
 // BigInt() instead of 1n literals so the build target never chokes on them
 const CONNECT = BigInt(1048576); // 1 << 20
@@ -32,6 +32,11 @@ const drags = new Map<string, string>(); // /drag: guildId -> userId (also saved
 const dragTimers = new Map<string, any>();
 const lastDragAt = new Map<string, number>();
 const DRAG_MIN_GAP_MS = 1500; // never move the same person more often than this
+const tracked = new Map<string, string | null>(); // userId -> voice channel, kept from VOICE_STATE_UPDATES events
+const failAt = new Map<string, number>();
+const blockedUntil = new Map<string, number>();
+let dragPoll: any;
+let eventsSeen = 0;
 
 let fakeMute = false;
 let fakeDeaf = false;
@@ -167,21 +172,22 @@ function onVoiceStateUpdates({ voiceStates }: { voiceStates: any[] }) {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-// strict version for moving people: if the check breaks, say "no"
-function canMove(channel: any) {
-    try {
-        return !!PermissionStore.can(MOVE_MEMBERS, channel);
-    } catch {
-        return false;
-    }
-}
-
 function userVoiceChannelId(userId: string): string | null {
     try {
-        return VoiceStateStore.getVoiceStateForUser?.(userId)?.channelId ?? null;
-    } catch {
-        return null;
-    }
+        const st = VoiceStateStore.getVoiceStateForUser?.(userId);
+        if (st) return st.channelId ?? null;
+    } catch {}
+    try {
+        const all = VoiceStateStore.getAllVoiceStates?.() ?? {};
+        for (const users of Object.values<any>(all)) {
+            if (users?.[userId]) return users[userId].channelId ?? null;
+        }
+    } catch {}
+    return tracked.get(userId) ?? null;
+}
+
+function errText(e: any): string {
+    return e?.body?.message ?? e?.message ?? (e?.status ? `HTTP ${e.status}` : String(e));
 }
 
 function voiceChannels(guildId: string): any[] {
@@ -198,6 +204,7 @@ function voiceChannels(guildId: string): any[] {
 }
 
 async function moveTo(guildId: string, userId: string, channelId: string) {
+    if (!RestAPI?.patch) throw new Error("RestAPI not found in this Discord version");
     return RestAPI.patch({
         url: `/guilds/${guildId}/members/${userId}`,
         body: { channel_id: channelId },
@@ -216,19 +223,17 @@ async function wake(guildId: string, userId: string, rounds: number, reply: (m: 
         if (!originalChannel || originalChannel.guild_id !== guildId) {
             return reply("That user is not in a voice channel of this server");
         }
-        if (!canMove(originalChannel)) {
-            return reply("You don't have the Move Members permission for that channel");
-        }
 
         const targets = voiceChannels(guildId)
-            .filter((c) => c.id !== original && canMove(c))
+            .filter((c) => c.id !== original)
             .slice(0, MAX_PER_PASS);
-        if (!targets.length) return reply("No other voice channel where you can move people");
+        if (!targets.length) return reply("No other voice channel in this server");
 
         const name = UserStore.getUser(userId)?.username ?? userId;
         reply(`Waking up ${name}... (/fi9stop to cancel)`);
 
         let moved = 0;
+        let fails = 0;
         outer: for (let r = 0; r < rounds; r++) {
             for (const ch of targets) {
                 if (state.stop) break outer;
@@ -239,12 +244,17 @@ async function wake(guildId: string, userId: string, rounds: number, reply: (m: 
                 try {
                     await moveTo(guildId, userId, ch.id);
                     moved++;
+                    fails = 0;
                 } catch (e: any) {
                     if (e?.status === 429) {
                         reply("Rate limited by Discord, stopped");
                         break outer;
                     }
-                    // 400/403 = they can't join that channel, just skip it
+                    fails++;
+                    if (moved === 0 && fails >= 3) {
+                        reply(`Discord refused the move: ${errText(e)}`);
+                        break outer;
+                    }
                 }
                 await sleep(STEP_DELAY_MS);
             }
@@ -262,30 +272,36 @@ async function wake(guildId: string, userId: string, rounds: number, reply: (m: 
     }
 }
 
+function failNote(guildId: string, msg: string) {
+    if (Date.now() - (failAt.get(guildId) ?? 0) < 30000) return;
+    failAt.set(guildId, Date.now());
+    say(msg);
+}
+
+// reply is given when you run /drag (explains every reason), automatic calls stay quiet
 async function dragNow(guildId: string, userId: string, reply?: (m: string) => void) {
     if (running.has(guildId)) return; // a /fi9 wake-up is moving them right now
+    if (!reply && (blockedUntil.get(guildId) ?? 0) > Date.now()) return;
 
     const myChannelId = SelectedChannelStore.getVoiceChannelId();
-    if (!myChannelId) return;
+    if (!myChannelId) return reply?.("You are not in a voice channel yet, he will be dragged when you join one");
     const myChannel = ChannelStore.getChannel(myChannelId);
-    if (!myChannel || myChannel.guild_id !== guildId) return;
+    if (!myChannel || myChannel.guild_id !== guildId) return reply?.("Your voice channel is in another server");
 
     const theirChannelId = userVoiceChannelId(userId);
-    if (!theirChannelId || theirChannelId === myChannelId) return;
-
+    if (!theirChannelId) return reply?.("He is not in a voice channel right now, he will be dragged when he joins one");
+    if (theirChannelId === myChannelId) return reply?.("He is already in your channel");
     const theirChannel = ChannelStore.getChannel(theirChannelId);
-    if (!theirChannel || theirChannel.guild_id !== guildId) return;
-
-    if (!canMove(theirChannel) || !canMove(myChannel)) {
-        reply?.("Can't drag: you need the Move Members permission in both channels");
-        return;
-    }
+    if (!theirChannel || theirChannel.guild_id !== guildId) return reply?.("He is in a voice channel of another server");
 
     try {
         await moveTo(guildId, userId, myChannelId);
+        blockedUntil.delete(guildId);
     } catch (e: any) {
-        if (e?.status === 429) reply?.("Rate limited by Discord, drag skipped");
-        // 400/403: they can't join this channel, nothing to do
+        blockedUntil.set(guildId, Date.now() + 15000); // back off after a failure
+        const msg = `Drag failed: ${errText(e)}`;
+        if (reply) reply(msg);
+        else failNote(guildId, msg);
     }
 }
 
@@ -305,6 +321,9 @@ function scheduleDrag(guildId: string, target: string) {
 }
 
 function onDragVoiceUpdates({ voiceStates }: { voiceStates: any[] }) {
+    eventsSeen++;
+    for (const v of voiceStates) tracked.set(v.userId, v.channelId ?? null);
+
     if (!drags.size) return;
     const myId = UserStore.getCurrentUser()?.id;
 
@@ -384,6 +403,11 @@ export const onLoad = () => {
     drags.clear();
     for (const [g, u] of Object.entries<string>(storage.drags)) drags.set(g, u);
     for (const [g, u] of drags) setTimeout(() => dragNow(g, u), 2000);
+    // safety net: even if a voice event is missed, check every 3 seconds
+    clearInterval(dragPoll);
+    dragPoll = setInterval(() => {
+        for (const [g, u] of drags) dragNow(g, u);
+    }, 3000);
 
     followUserId = "";
     lastChannelId = SelectedChannelStore.getVoiceChannelId() ?? null;
@@ -609,6 +633,32 @@ export const onLoad = () => {
             },
         }),
         registerCommand({
+            name: "dragdebug",
+            displayName: "dragdebug",
+            description: "Show why /drag does or does not work",
+            displayDescription: "Show why /drag does or does not work",
+            applicationId: "-1",
+            type: 1,
+            inputType: 1,
+            options: [],
+            execute: (_args: any[], ctx: any) => {
+                const g = ctx?.guild?.id ?? ctx?.channel?.guild_id;
+                const u = g ? drags.get(g) : undefined;
+                const lines = [
+                    `guild: ${g ?? "none"}`,
+                    `dragging: ${u ?? "nobody"}`,
+                    `me in voice: ${SelectedChannelStore.getVoiceChannelId() ?? "no"}`,
+                    `him in voice: ${u ? userVoiceChannelId(u) ?? "no" : "-"}`,
+                    `RestAPI.patch: ${typeof RestAPI?.patch}`,
+                    `getVoiceStateForUser: ${typeof VoiceStateStore.getVoiceStateForUser}`,
+                    `voice events seen: ${eventsSeen}`,
+                    `blocked for: ${g ? Math.max(0, Math.round(((blockedUntil.get(g) ?? 0) - Date.now()) / 1000)) : 0}s`,
+                ];
+                say(lines.join("\n"), ctx?.channel?.id);
+                if (g && u) dragNow(g, u, (m) => say(m, ctx?.channel?.id));
+            },
+        }),
+        registerCommand({
             name: "undrag",
             displayName: "undrag",
             description: "Stop dragging the person along with you",
@@ -636,9 +686,13 @@ export const onUnload = () => {
     if (origSend) WebSocket.prototype.send = origSend;
     FluxDispatcher.unsubscribe("VOICE_STATE_UPDATES", onVoiceStateUpdates);
     FluxDispatcher.unsubscribe("VOICE_STATE_UPDATES", onDragVoiceUpdates);
+    clearInterval(dragPoll);
     dragTimers.forEach((t) => clearTimeout(t));
     dragTimers.clear();
     lastDragAt.clear();
+    tracked.clear();
+    blockedUntil.clear();
+    failAt.clear();
     drags.clear(); // only memory: storage.drags is kept so it comes back on next load
     running.forEach((st) => (st.stop = true));
     running.clear();
@@ -648,4 +702,4 @@ export const onUnload = () => {
     fakeDeaf = false;
     followUserId = "";
     lastChannelId = undefined;
-};
+}; 
