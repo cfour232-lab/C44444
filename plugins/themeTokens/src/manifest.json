@@ -1,0 +1,14 @@
+{
+    "name": "ThemeTokens",
+    "description": "/tokens: finds which Discord color tokens paint a panel, so a theme can make that panel transparent.",
+    "authors": [
+        {
+            "name": "You",
+            "id": "0"
+        }
+    ],
+    "main": "src/index.tsx",
+    "vendetta": {
+        "icon": "ic_theme_24px"
+    }
+}
