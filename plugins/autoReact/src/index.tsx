@@ -16,16 +16,19 @@ const BotMessages = findByProps("sendBotMessage");
 
 type Target = { guildId: string; channelId: string }; // channelId "" = every channel of that guild
 
-const MIN_GAP_MS = 260; // Discord allows roughly 1 reaction every 0.25s, going faster only gets rate limited
-const MAX_QUEUE = 30;
-const MAX_PER_MINUTE = 40;
+// gap = minimum time between two reactions in the SAME channel (different channels go out in parallel)
+// perMin = safety cap for the whole plugin
+const SPEEDS: Record<string, { gap: number; perMin: number; label: string }> = {
+    normal: { gap: 400, perMin: 30, label: "Normal" },
+    fast: { gap: 250, perMin: 60, label: "Fast" },
+    turbo: { gap: 0, perMin: 120, label: "Turbo (instant, only Discord's 429 slows it down)" },
+};
 
 type Job = { channelId: string; messageId: string; emoji: string };
-const queue: Job[] = [];
 const done = new Set<string>(); // messageId:emoji already handled
+const nextFree = new Map<string, number>(); // channelId -> earliest time for its next reaction
 const sentAt: number[] = [];
-let busy = false;
-let lastAt = 0;
+const timers = new Set<any>();
 let unregs: Array<() => void> = [];
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -37,6 +40,8 @@ function say(msg: string, channelId?: string) {
         if (id) BotMessages.sendBotMessage(id, msg);
     } catch {}
 }
+
+const speed = () => SPEEDS[storage.speed] ?? SPEEDS.fast;
 
 function targets(): Target[] {
     return storage.targets ?? [];
@@ -59,26 +64,11 @@ async function send(job: Job, retry = true): Promise<void> {
         });
     } catch (e: any) {
         if (e?.status === 429 && retry) {
-            const s = Number(e?.body?.retry_after ?? 1);
-            await sleep(Math.min(s, 10) * 1000 + 50);
+            const s = Math.min(Number(e?.body?.retry_after ?? 1), 10);
+            nextFree.set(job.channelId, Date.now() + s * 1000 + 50); // slow this channel down, not the others
+            await sleep(s * 1000 + 50);
             return send(job, false);
         }
-    }
-}
-
-async function pump() {
-    if (busy) return;
-    busy = true;
-    try {
-        while (queue.length) {
-            const job = queue.shift()!;
-            const wait = MIN_GAP_MS - (Date.now() - lastAt);
-            if (wait > 0) await sleep(wait);
-            lastAt = Date.now();
-            await send(job);
-        }
-    } finally {
-        busy = false;
     }
 }
 
@@ -86,16 +76,29 @@ function enqueue(job: Job) {
     const key = `${job.messageId}:${job.emoji}`;
     if (done.has(key)) return;
 
+    const sp = speed();
     const now = Date.now();
     while (sentAt.length && now - sentAt[0] > 60000) sentAt.shift();
-    if (sentAt.length >= MAX_PER_MINUTE || queue.length >= MAX_QUEUE) return;
+    if (sentAt.length >= sp.perMin) return;
+
+    // nothing waiting in this channel -> goes out right now, no timer, no queue
+    const start = Math.max(now, nextFree.get(job.channelId) ?? 0);
+    if (start - now > 8000) return; // too late to be useful
+    nextFree.set(job.channelId, start + sp.gap);
 
     done.add(key);
     if (done.size > 500) done.delete(done.values().next().value as string);
     sentAt.push(now);
 
-    queue.push(job);
-    pump();
+    if (start <= now) {
+        send(job);
+    } else {
+        const t = setTimeout(() => {
+            timers.delete(t);
+            send(job);
+        }, start - now);
+        timers.add(t);
+    }
 }
 
 // someone (a person or a bot) added a reaction -> add the same one
@@ -145,8 +148,10 @@ function addTarget(t: Target): boolean {
     return true;
 }
 
-function removeTarget(t: Target) {
+function removeTarget(t: Target): boolean {
+    const before = targets().length;
     storage.targets = targets().filter((x) => !(x.guildId === t.guildId && x.channelId === t.channelId));
+    return targets().length !== before;
 }
 
 const label = (t: Target) => `guild ${t.guildId} / ${t.channelId ? "channel " + t.channelId : "all channels"}`;
@@ -172,6 +177,17 @@ function Settings() {
                     value={storage.botsOnly}
                     onValueChange={(v: boolean) => (storage.botsOnly = v)}
                 />
+            </FormSection>
+
+            <FormSection title="Speed">
+                {Object.entries(SPEEDS).map(([key, s]) => (
+                    <FormRow
+                        key={key}
+                        label={`${storage.speed === key ? "✓ " : ""}${s.label}`}
+                        subLabel={`${s.gap} ms between reactions in a channel, max ${s.perMin} per minute`}
+                        onPress={() => (storage.speed = key)}
+                    />
+                ))}
             </FormSection>
 
             <FormSection title="Add a channel">
@@ -228,12 +244,16 @@ function Settings() {
 
 export const settings = Settings;
 
+const choice = (v: string) => ({ name: v, displayName: v, value: v });
+
 export const onLoad = () => {
     storage.enabled ??= true;
     storage.botsOnly ??= false;
+    storage.speed ??= "fast";
     storage.targets ??= [];
     done.clear();
-    queue.length = 0;
+    nextFree.clear();
+    sentAt.length = 0;
 
     FluxDispatcher.subscribe("MESSAGE_REACTION_ADD", onReactionAdd);
     FluxDispatcher.subscribe("MESSAGE_CREATE", onMessageCreate);
@@ -242,8 +262,8 @@ export const onLoad = () => {
         registerCommand({
             name: "autoreact",
             displayName: "autoreact",
-            description: "Manage AutoReact (here = add this channel, remove, list, on, off)",
-            displayDescription: "Manage AutoReact (here = add this channel, remove, list, on, off)",
+            description: "AutoReact: add/remove a channel by guild id + channel id, change speed, turn on/off",
+            displayDescription: "AutoReact: add/remove a channel by guild id + channel id, change speed, turn on/off",
             applicationId: "-1",
             type: 1,
             inputType: 1,
@@ -251,42 +271,95 @@ export const onLoad = () => {
                 {
                     name: "action",
                     displayName: "action",
-                    description: "here, remove, list, on or off",
-                    displayDescription: "here, remove, list, on or off",
+                    description: "add, remove, list, on or off (empty + guild/channel = add)",
+                    displayDescription: "add, remove, list, on or off (empty + guild/channel = add)",
                     type: 3,
-                    required: true,
-                    choices: ["here", "remove", "list", "on", "off"].map((v) => ({ name: v, displayName: v, value: v })),
+                    required: false,
+                    choices: ["add", "remove", "list", "on", "off"].map(choice),
+                },
+                {
+                    name: "guild",
+                    displayName: "guild",
+                    description: "Guild ID (empty = this server)",
+                    displayDescription: "Guild ID (empty = this server)",
+                    type: 3,
+                    required: false,
+                },
+                {
+                    name: "channel",
+                    displayName: "channel",
+                    description: "Channel ID (empty with a guild = every channel of that guild)",
+                    displayDescription: "Channel ID (empty with a guild = every channel of that guild)",
+                    type: 3,
+                    required: false,
+                },
+                {
+                    name: "speed",
+                    displayName: "speed",
+                    description: "normal, fast or turbo (instant)",
+                    displayDescription: "normal, fast or turbo (instant)",
+                    type: 3,
+                    required: false,
+                    choices: ["normal", "fast", "turbo"].map(choice),
+                },
+                {
+                    name: "bots_only",
+                    displayName: "bots_only",
+                    description: "Only copy reactions added by bots",
+                    displayDescription: "Only copy reactions added by bots",
+                    type: 5,
+                    required: false,
                 },
             ],
             execute: (args: any[], ctx: any) => {
                 const chat = ctx?.channel?.id;
-                const action = String(args.find((a) => a.name === "action")?.value ?? "").toLowerCase();
-                const here: Target = {
-                    guildId: ctx?.guild?.id ?? ctx?.channel?.guild_id ?? "@me",
-                    channelId: chat ?? "",
-                };
+                const get = (n: string) => args.find((a) => a.name === n)?.value;
 
-                switch (action) {
-                    case "here":
-                        return say(addTarget(here) ? `Added: ${label(here)}` : "This channel is already in the list", chat);
-                    case "remove":
-                        removeTarget(here);
-                        return say(`Removed: ${label(here)}`, chat);
-                    case "list":
-                        return say(
-                            `AutoReact is ${storage.enabled ? "ON" : "OFF"}\n` +
-                                (targets().length ? targets().map(label).join("\n") : "no channels yet"),
-                            chat
-                        );
-                    case "on":
-                        storage.enabled = true;
-                        return say("AutoReact ON", chat);
-                    case "off":
-                        storage.enabled = false;
-                        return say("AutoReact OFF", chat);
-                    default:
-                        return say("Use: here, remove, list, on or off", chat);
+                const guildArg = String(get("guild") ?? "").trim();
+                const channelArg = String(get("channel") ?? "").trim();
+                const speedArg = get("speed");
+                const botsOnlyArg = get("bots_only");
+                let action = String(get("action") ?? "").toLowerCase();
+                if (!action && (guildArg || channelArg)) action = "add";
+
+                const out: string[] = [];
+
+                if (speedArg && SPEEDS[speedArg]) {
+                    storage.speed = speedArg;
+                    out.push(`Speed: ${speedArg}`);
                 }
+                if (botsOnlyArg !== undefined) {
+                    storage.botsOnly = !!botsOnlyArg;
+                    out.push(`Only bots: ${storage.botsOnly ? "ON" : "OFF"}`);
+                }
+
+                if (action === "add" || action === "remove") {
+                    if (guildArg && !/^\d+$/.test(guildArg) && guildArg !== "@me") return say("guild must be a number id", chat);
+                    if (channelArg && !/^\d+$/.test(channelArg)) return say("channel must be a number id", chat);
+
+                    const curGuild = ctx?.guild?.id ?? ctx?.channel?.guild_id ?? "@me";
+                    let g = guildArg;
+                    const c = guildArg || channelArg ? channelArg : chat ?? "";
+                    if (!g) g = channelArg ? ChannelStore.getChannel(channelArg)?.guild_id ?? curGuild : curGuild;
+
+                    const t: Target = { guildId: g, channelId: c };
+                    if (action === "add") out.push(addTarget(t) ? `Added: ${label(t)}` : `Already in the list: ${label(t)}`);
+                    else out.push(removeTarget(t) ? `Removed: ${label(t)}` : `Not in the list: ${label(t)}`);
+                } else if (action === "on") {
+                    storage.enabled = true;
+                    out.push("AutoReact ON");
+                } else if (action === "off") {
+                    storage.enabled = false;
+                    out.push("AutoReact OFF");
+                }
+
+                if (action === "list" || !out.length) {
+                    out.push(
+                        `AutoReact is ${storage.enabled ? "ON" : "OFF"} | speed: ${storage.speed} | only bots: ${storage.botsOnly ? "yes" : "no"}`
+                    );
+                    out.push(targets().length ? targets().map(label).join("\n") : "no channels yet");
+                }
+                say(out.join("\n"), chat);
             },
         })
     );
@@ -295,8 +368,11 @@ export const onLoad = () => {
 export const onUnload = () => {
     FluxDispatcher.unsubscribe("MESSAGE_REACTION_ADD", onReactionAdd);
     FluxDispatcher.unsubscribe("MESSAGE_CREATE", onMessageCreate);
+    timers.forEach((t) => clearTimeout(t));
+    timers.clear();
     unregs.forEach((u) => u());
     unregs = [];
-    queue.length = 0;
     done.clear();
-};
+    nextFree.clear();
+    sentAt.length = 0;
+}; 
