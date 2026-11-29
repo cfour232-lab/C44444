@@ -1,0 +1,1 @@
+{"name":"VcInfo","description":"/vcinfo: info about a voice channel: members and their states, your permissions there, and the voice server hostname/IP/ping when you are connected.","authors":[{"name":"You","id":"0"}],"main":"index.js","vendetta":{"icon":"ic_info"},"hash":"4b47980caf2a6ede441983b5f91a97fbb47cd72104a99fc920ad83917658a038"}
