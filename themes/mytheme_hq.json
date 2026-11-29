@@ -41,7 +41,7 @@
         "INTERACTIVE_NORMAL": ["#d9dde8"],
         "INTERACTIVE_ACTIVE": ["#ffffff"]
     },
-        "rawColors": {
+    "rawColors": {
         "PRIMARY_800": "#00000066",
         "PRIMARY_760": "#00000055",
         "PRIMARY_730": "#00000055",
@@ -49,17 +49,6 @@
         "PRIMARY_660": "#00000044",
         "PRIMARY_645": "#00000044",
         "PRIMARY_630": "#00000044",
-        "PRIMARY_600": "#00000044",
-        "NEUTRAL_88": "#00000055"
-                    "CHAT_INPUT_BACKGROUND": ["#00000066"],
-        "MOBILE_CHATINPUT_BACKGROUND_DEFAULT": ["#00000066"],
-        "MOBILE_CHATINPUT_BACKGROUND_ACTIVE": ["#00000077"],
-        "MOBILE_TYPING_INDICATOR_BACKGROUND_DEFAULT": ["#00000055"],
-        "MOBILE_EMBED_BACKGROUND_DEFAULT": ["#00000066"],
-        "EMBED_BACKGROUND_ALTERNATE": ["#00000066"],
-        "CARD_BACKGROUND_DEFAULT": ["#00000066"],
-        "MOBILE_KEYBOARD_PANEL_BACKGROUND": ["#00000066"],
-        "TAB_BAR_BACKGROUND": ["#00000055"],
-        }
-    
+        "PRIMARY_600": "#00000044"
+    }
 }
