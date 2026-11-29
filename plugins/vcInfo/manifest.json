@@ -1,0 +1,14 @@
+{
+    "name": "VcInfo",
+    "description": "/vcinfo: info about a voice channel: members and their states, your permissions there, and the voice server hostname/IP/ping when you are connected.",
+    "authors": [
+        {
+            "name": "You",
+            "id": "0"
+        }
+    ],
+    "main": "src/index.tsx",
+    "vendetta": {
+        "icon": "ic_info"
+    }
+}
