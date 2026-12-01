@@ -1,0 +1,1 @@
+{"name":"DmPurge","description":"/purge: delete YOUR OWN messages in your DM with a user (amount or all), optionally close the DM. /purgestop cancels.","authors":[{"name":"You","id":"0"}],"main":"index.js","vendetta":{"icon":"ic_trash_24px"},"hash":"f2b72838baf61734a8eabac77b0eabbc8fe064820be39090a598357ed352e0d9"}
