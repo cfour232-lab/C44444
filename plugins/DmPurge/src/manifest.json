@@ -1,0 +1,14 @@
+{
+    "name": "DmPurge",
+    "description": "/purge: delete YOUR OWN messages in your DM with a user (amount or all), optionally close the DM. /purgestop cancels.",
+    "authors": [
+        {
+            "name": "You",
+            "id": "0"
+        }
+    ],
+    "main": "src/index.tsx",
+    "vendetta": {
+        "icon": "ic_trash_24px"
+    }
+}
