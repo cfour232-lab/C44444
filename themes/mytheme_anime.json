@@ -1,0 +1,30 @@
+{
+    "name": "C4 Anime",
+    "description": "Original smooth theme with the anime clip as animated background",
+    "authors": [{ "name": "You", "id": "0" }],
+    "spec": 2,
+    "background": {
+        "url": "https://raw.githubusercontent.com/cfour232-lab/C44444/master/themes/bg_anime.webp",
+        "blur": 0,
+        "alpha": 1
+    },
+    "semanticColors": {
+        "BACKGROUND_PRIMARY": ["#00000033"],
+        "BACKGROUND_SECONDARY": ["#00000055"],
+        "BACKGROUND_SECONDARY_ALT": ["#00000055"],
+        "BACKGROUND_TERTIARY": ["#00000066"],
+        "BACKGROUND_MOBILE_PRIMARY": ["#00000033"],
+        "BACKGROUND_MOBILE_SECONDARY": ["#00000055"],
+        "CHAT_BACKGROUND": ["#00000066"],
+        "BG_BASE_PRIMARY": ["#00000033"],
+        "BG_BASE_SECONDARY": ["#00000055"],
+        "BG_BASE_TERTIARY": ["#00000066"],
+        "BG_SURFACE_RAISED": ["#00000055"],
+        "BG_SURFACE_OVERLAY": ["#00000055"],
+        "TEXT_NORMAL": ["#ffffff"],
+        "TEXT_MUTED": ["#c7cddb"],
+        "HEADER_PRIMARY": ["#ffffff"],
+        "INTERACTIVE_NORMAL": ["#d9dde8"],
+        "INTERACTIVE_ACTIVE": ["#ffffff"]
+    }
+}
