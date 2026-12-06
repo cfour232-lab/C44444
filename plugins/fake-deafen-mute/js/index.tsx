@@ -736,41 +736,66 @@ export default plugin<{ jsonStorage: Storage }>({
 		)
 
 		// Add a Fake Deafen switch under the normal Deafen switch of the voice panel.
+		// The switch component is patched where it is defined AND where it is re-exported,
+		// because the voice panel may import it from either.
 		try {
-			const designExports = lookupModule(withProps('TableSwitchRow', 'TableRowGroup'))[0] as any
-			const orig = designExports?.TableSwitchRow
-			if (typeof orig !== 'function') {
-				deafenStatus = `TableSwitchRow is ${typeof orig}, cannot patch`
-			} else {
-				const un = instead(
-					designExports,
-					'TableSwitchRow',
-					function (this: any, args: any[], original: any) {
-						const res = original.apply(this, args)
-						try {
-							const p = args[0]
-							if (
-								p?.label === 'Deafen' &&
-								typeof p?.subLabel === 'string' &&
-								/sound/i.test(p.subLabel)
-							) {
-								deafenStatus = 'hooked, row added'
-								return (
-									<Fragment>
-										{res}
-										<FakeDeafenRow />
-									</Fragment>
-								)
+			const patchedExports = new WeakSet<object>()
+			const seenLabels: string[] = []
+			let rows = 0
+			const unpatches: Array<() => void> = []
+
+			const wrap = (exp: any, key: string) => {
+				try {
+					if (patchedExports.has(exp) || typeof exp?.[key] !== 'function') return
+					patchedExports.add(exp)
+					unpatches.push(
+						instead(exp, key, function (this: any, args: any[], original: any) {
+							const res = original.apply(this, args)
+							try {
+								const p = args[0]
+								const label =
+									typeof p?.label === 'string' ? p.label : `<${typeof p?.label}>`
+								if (seenLabels.length < 12 && !seenLabels.includes(label))
+									seenLabels.push(label)
+								const sub = typeof p?.subLabel === 'string' ? p.subLabel : ''
+								if (label === 'Deafen' || /disables all sound/i.test(sub)) {
+									rows++
+									deafenStatus = `row added (${rows})`
+									return (
+										<Fragment>
+											{res}
+											<FakeDeafenRow />
+										</Fragment>
+									)
+								}
+								deafenStatus = `hooked ${unpatches.length} place(s), no Deafen row yet. switches seen: ${seenLabels.join(' | ')}`
+							} catch (e: any) {
+								deafenStatus = `render error: ${String(e?.message ?? e)}`
 							}
-						} catch (e: any) {
-							deafenStatus = `render error: ${String(e?.message ?? e)}`
-						}
-						return res
-					},
-				)
-				cleanup(() => un?.())
-				deafenStatus = 'hooked, open the voice panel'
+							return res
+						}),
+					)
+				} catch (e: any) {
+					deafenStatus = `could not patch: ${String(e?.message ?? e)}`
+				}
 			}
+
+			// 4 = FilterScopes.Initialized
+			const filter = createFilterGenerator<[]>(
+				(_args, _id, exports) =>
+					typeof exports?.TableSwitchRow === 'function' ||
+					exports?.default?.name === 'TableSwitchRow',
+				() => 'c4.tableSwitchRow',
+				4,
+			)()
+			const stopWaiting = waitForModules(filter, (exp: any) => {
+				if (typeof exp?.TableSwitchRow === 'function') wrap(exp, 'TableSwitchRow')
+				if (exp?.default?.name === 'TableSwitchRow') wrap(exp, 'default')
+			})
+			cleanup(stopWaiting, () => {
+				for (const u of unpatches) u()
+			})
+			deafenStatus = 'waiting: open the voice panel once'
 		} catch (e: any) {
 			deafenStatus = `could not hook: ${String(e?.message ?? e)}`
 		}
