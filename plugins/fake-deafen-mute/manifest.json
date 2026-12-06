@@ -1,0 +1,19 @@
+{
+	"format": 1,
+	"id": "c4.fake-deafen-mute",
+	"name": "Fake Deafen Mute",
+	"description": "Fake mute/deafen, follow a user into voice, wake-up (move a person through the server's voice channels) and drag (needs Move Members).",
+	"author": "C4",
+	"version": "1.0.0",
+	"dependencies": {
+		"valenced.api": {
+			"version": ">=1 <2"
+		},
+		"discord": {
+			"version": "*"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}

@@ -1,0 +1,19 @@
+{
+	"format": 1,
+	"id": "c4.vc-info",
+	"name": "VC Info",
+	"description": "Info about a voice channel: members and their states, your permissions there, and the voice server hostname/IP/ping when you are connected.",
+	"author": "C4",
+	"version": "1.0.0",
+	"dependencies": {
+		"valenced.api": {
+			"version": ">=1 <2"
+		},
+		"discord": {
+			"version": "*"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}

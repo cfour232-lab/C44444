@@ -1,0 +1,19 @@
+{
+	"format": 1,
+	"id": "c4.dm-purge",
+	"name": "DM Purge",
+	"description": "Delete YOUR OWN messages in your DM with a user (an amount or all), optionally close the DM. Has a preview step and a stop button.",
+	"author": "C4",
+	"version": "1.0.0",
+	"dependencies": {
+		"valenced.api": {
+			"version": ">=1 <2"
+		},
+		"discord": {
+			"version": "*"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}

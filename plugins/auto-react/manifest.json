@@ -1,0 +1,19 @@
+{
+	"format": 1,
+	"id": "c4.auto-react",
+	"name": "Auto React",
+	"description": "When a reaction is added to a message in a channel you configured (server + channel), you add the same reaction right away. Has speed limits and a per-minute cap.",
+	"author": "C4",
+	"version": "1.0.0",
+	"dependencies": {
+		"valenced.api": {
+			"version": ">=1 <2"
+		},
+		"discord": {
+			"version": "*"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}

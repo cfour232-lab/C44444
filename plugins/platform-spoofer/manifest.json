@@ -1,0 +1,19 @@
+{
+	"format": 1,
+	"id": "c4.platform-spoofer",
+	"name": "Platform Spoofer",
+	"description": "Choose which platform you show up as (Desktop, Web, Mobile, Console, VR). Same values as the Vencord PlatformSpoofer plugin.",
+	"author": "C4",
+	"version": "1.0.0",
+	"dependencies": {
+		"valenced.api": {
+			"version": ">=1 <2"
+		},
+		"discord": {
+			"version": "*"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}
