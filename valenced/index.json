@@ -1,0 +1,122 @@
+{
+  "format": 1,
+  "name": "C4 Plugins",
+  "description": "C4 plugins for Valenced: Platform Spoofer, VC Info, DM Purge, Auto React, Fake Deafen Mute.",
+  "plugins": {
+    "c4.auto-react": {
+      "name": "Auto React",
+      "description": "When a reaction is added to a message in a channel you configured (server + channel), you add the same reaction right away. Has speed limits and a per-minute cap.",
+      "author": "C4",
+      "channels": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.auto-react@1.0.0.zip",
+          "sha256": "f6f22e626beb640b276d2eb08ed9f9dc17c6903a0f38a61384beda66221b4122",
+          "size": 3428,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        }
+      }
+    },
+    "c4.dm-purge": {
+      "name": "DM Purge",
+      "description": "Delete YOUR OWN messages in your DM with a user (an amount or all), optionally close the DM. Has a preview step and a stop button.",
+      "author": "C4",
+      "channels": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.dm-purge@1.0.0.zip",
+          "sha256": "fb947bd35715b3ce2dcb04e9edca35ebeee080dff4581500a409f3a18624dd8a",
+          "size": 3064,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        }
+      }
+    },
+    "c4.fake-deafen-mute": {
+      "name": "Fake Deafen Mute",
+      "description": "Fake mute/deafen, follow a user into voice, wake-up (move a person through the server's voice channels) and drag (needs Move Members).",
+      "author": "C4",
+      "channels": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.fake-deafen-mute@1.0.0.zip",
+          "sha256": "3d50d26fe1270a6eb4716762551acc39feeac56be0d28112c6d43403f7214c9a",
+          "size": 5935,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        }
+      }
+    },
+    "c4.platform-spoofer": {
+      "name": "Platform Spoofer",
+      "description": "Choose which platform you show up as (Desktop, Web, Mobile, Console, VR). Same values as the Vencord PlatformSpoofer plugin.",
+      "author": "C4",
+      "channels": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.platform-spoofer@1.0.0.zip",
+          "sha256": "91ccfb1bc25473649439b50a230b1d78a856003dd45509cd18851b1f0ec5b868",
+          "size": 2185,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        }
+      }
+    },
+    "c4.vc-info": {
+      "name": "VC Info",
+      "description": "Info about a voice channel: members and their states, your permissions there, and the voice server hostname/IP/ping when you are connected.",
+      "author": "C4",
+      "channels": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.vc-info@1.0.0.zip",
+          "sha256": "1a3dca559c9bf552a30cbb0a4ceed02e79693f4742d1e1aaf3c8574bd2479478",
+          "size": 4174,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        }
+      }
+    }
+  }
+}
