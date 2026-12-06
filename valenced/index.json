@@ -95,6 +95,29 @@
         }
       }
     },
+    "c4.ui-probe": {
+      "name": "UI Probe",
+      "description": "Read-only helper: lists Discord profile/moderation components and what the Moderator Actions group receives, so buttons can be added there. Changes nothing.",
+      "author": "C4",
+      "channels": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.ui-probe@1.0.0.zip",
+          "sha256": "3d57e4576691d7651c2d47794cc84fb48895e71fef10e585af14d5297682e5d3",
+          "size": 2329,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        }
+      }
+    },
     "c4.vc-info": {
       "name": "VC Info",
       "description": "Info about a voice channel: members and their states, your permissions there, and the voice server hostname/IP/ping when you are connected.",
