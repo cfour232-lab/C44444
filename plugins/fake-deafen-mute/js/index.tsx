@@ -518,6 +518,32 @@ function PickUser({
 	)
 }
 
+/// FAKE DEAFEN SWITCH IN THE VOICE PANEL
+
+let deafenStatus = 'waiting: open the voice panel once'
+
+function FakeDeafenRow() {
+	const [, rerender] = useState(0)
+	useEffect(() => {
+		const l = () => rerender(n => n + 1)
+		listeners.add(l)
+		return () => {
+			listeners.delete(l)
+		}
+	}, [])
+	return (
+		<Design.TableSwitchRow
+			label="Fake Deafen"
+			subLabel="Others see you deafened, you still hear everything"
+			value={fakeDeaf}
+			onValueChange={(v: boolean) => {
+				fakeDeaf = v
+				bump()
+			}}
+		/>
+	)
+}
+
 /// PROFILE SHEET BUTTONS
 
 // Status shown in the settings page, so a problem can be reported.
@@ -708,6 +734,46 @@ export default plugin<{ jsonStorage: Storage }>({
 			onFluxEventDispatched('VOICE_STATE_UPDATES', onVoiceStateUpdates),
 			onFluxEventDispatched('VOICE_STATE_UPDATES', onDragVoiceUpdates),
 		)
+
+		// Add a Fake Deafen switch under the normal Deafen switch of the voice panel.
+		try {
+			const designExports = lookupModule(withProps('TableSwitchRow', 'TableRowGroup'))[0] as any
+			const orig = designExports?.TableSwitchRow
+			if (typeof orig !== 'function') {
+				deafenStatus = `TableSwitchRow is ${typeof orig}, cannot patch`
+			} else {
+				const un = instead(
+					designExports,
+					'TableSwitchRow',
+					function (this: any, args: any[], original: any) {
+						const res = original.apply(this, args)
+						try {
+							const p = args[0]
+							if (
+								p?.label === 'Deafen' &&
+								typeof p?.subLabel === 'string' &&
+								/sound/i.test(p.subLabel)
+							) {
+								deafenStatus = 'hooked, row added'
+								return (
+									<Fragment>
+										{res}
+										<FakeDeafenRow />
+									</Fragment>
+								)
+							}
+						} catch (e: any) {
+							deafenStatus = `render error: ${String(e?.message ?? e)}`
+						}
+						return res
+					},
+				)
+				cleanup(() => un?.())
+				deafenStatus = 'hooked, open the voice panel'
+			}
+		} catch (e: any) {
+			deafenStatus = `could not hook: ${String(e?.message ?? e)}`
+		}
 
 		// Add the C4 Actions group under Moderator Actions in the user profile sheet.
 		let unpatch: (() => void) | undefined
@@ -991,7 +1057,7 @@ export default plugin<{ jsonStorage: Storage }>({
 					</Design.Stack>
 
 					<Design.Text variant="text-xs/normal" selectable>
-						{`Profile buttons: ${profileStatus}`}
+						{`Profile buttons: ${profileStatus}\nFake Deafen row: ${deafenStatus}`}
 					</Design.Text>
 
 					{logs.length > 0 && (
