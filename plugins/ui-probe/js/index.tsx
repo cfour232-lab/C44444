@@ -8,7 +8,7 @@ import { ScrollView } from 'react-native'
 
 // Names that could be the profile sheet or its moderator actions.
 const NAME_RE =
-	/Moderat|VoiceAction|ProfileAction|MoveTo|UserProfile|GuildMemberAction|VoiceUser|UserSheet|ProfileSheet/i
+	/Deafen|VoiceSettings|VoiceControls|CallControl|VoicePanel|VoiceChannelSheet|VoiceBottomSheet|ConnectedVoice|NoiseSuppression|ForDevelopers|ActivityLogs|VoiceActionSheet|ChannelCallSheet|CallSheet|VoiceAndVideo|Moderat|UserProfile.*Voice/i
 
 // What the Moderator Actions group received the last time it rendered.
 let captured = ''
@@ -112,7 +112,7 @@ export default plugin({
 			<ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
 				<Design.Stack spacing={12}>
 					<Design.Text variant="text-sm/normal">
-						1) Open the profile of someone in voice (the sheet with Moderator Actions). 2) Come back here and press Scan. 3) Copy and send the result.
+						1) Join a voice channel and open the voice panel (the one with Deafen, Noise Suppression, For Developers). 2) Open Valenced settings again and press Scan. 3) Copy and send the result.
 					</Design.Text>
 					<Design.Button text="Scan" variant="primary" onPress={() => setText(scan())} />
 					{text !== '' && (
