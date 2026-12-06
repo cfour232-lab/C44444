@@ -54,13 +54,13 @@
       "description": "Fake mute/deafen, follow a user into voice, wake-up and drag (need Move Members). Also adds a C4 Actions group to the user profile sheet.",
       "author": "C4",
       "channels": {
-        "latest": "1.1.0"
+        "latest": "1.2.0"
       },
       "versions": {
-        "1.1.0": {
-          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.fake-deafen-mute@1.1.0.zip",
-          "sha256": "0b113754aea0373574b289deb82762d6519203fc637f3107ff963c3298f9fdeb",
-          "size": 6739,
+        "1.2.0": {
+          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.fake-deafen-mute@1.2.0.zip",
+          "sha256": "efdccf54e40e8a2ec61ba30668690f6caeb1374d69c54baaa0336ec4b7a17292",
+          "size": 7006,
           "dependencies": {
             "valenced.api": {
               "version": ">=1 <2"
