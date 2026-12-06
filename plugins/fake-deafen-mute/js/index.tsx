@@ -1,8 +1,9 @@
 import { Design } from '@valenced/discord/design'
 import { onFluxEventDispatched, Stores } from '@valenced/discord/flux'
-import { lookupModule } from '@valenced/modules/finders'
-import { withProps } from '@valenced/modules/finders/filters'
-import { useEffect, useState } from 'react'
+import { lookupModule, waitForModules } from '@valenced/modules/finders'
+import { createFilterGenerator, withProps } from '@valenced/modules/finders/filters'
+import { instead } from '@valenced/patcher'
+import { Fragment, useEffect, useState } from 'react'
 import { ScrollView } from 'react-native'
 
 const S = (name: string): any => (Stores as Record<string, any>)[name]
@@ -517,6 +518,124 @@ function PickUser({
 	)
 }
 
+/// PROFILE SHEET BUTTONS
+
+// Status shown in the settings page, so a problem can be reported.
+let profileStatus = 'waiting for the profile component (open someone\'s profile once)'
+
+const SNOWFLAKE = /^\d{17,20}$/
+
+function keysOfObj(o: any, n = 25): string {
+	try {
+		return Object.keys(o ?? {})
+			.slice(0, n)
+			.join(', ')
+	} catch {
+		return '?'
+	}
+}
+
+/** Finds the user the profile sheet is about, whatever the prop is called. */
+function pickUserId(props: any): string | null {
+	if (!props || typeof props !== 'object') return null
+	const direct =
+		props.userId ??
+		props.user?.id ??
+		props.user_id ??
+		props.profile?.userId ??
+		props.userProfile?.userId ??
+		props.member?.userId ??
+		props.member?.user?.id
+	if (typeof direct === 'string' && SNOWFLAKE.test(direct)) return direct
+
+	for (const [k, v] of Object.entries(props)) {
+		if (!/user|member|profile/i.test(k) || /guild|channel/i.test(k)) continue
+		if (typeof v === 'string' && SNOWFLAKE.test(v)) return v
+		const id = (v as any)?.userId ?? (v as any)?.id
+		if (typeof id === 'string' && SNOWFLAKE.test(id)) return id
+	}
+	return null
+}
+
+function pickGuildId(props: any): string | null {
+	const g = props?.guildId ?? props?.guild?.id ?? props?.member?.guildId
+	return typeof g === 'string' && SNOWFLAKE.test(g) ? g : null
+}
+
+function ProfileActions({ userId, guildHint }: { userId: string; guildHint: string | null }) {
+	const [, rerender] = useState(0)
+	useEffect(() => {
+		const l = () => rerender(n => n + 1)
+		listeners.add(l)
+		return () => {
+			listeners.delete(l)
+		}
+	}, [])
+
+	const myId = S('UserStore').getCurrentUser()?.id
+	if (!userId || userId === myId) return null
+
+	// Their voice channel decides the server, then what the profile said, then where you are.
+	const theirChannel = userVoiceChannelId(userId)
+	const guildId =
+		(theirChannel && S('ChannelStore').getChannel(theirChannel)?.guild_id) ||
+		guildHint ||
+		currentGuildId()
+	const name = nameOf(userId)
+
+	const following = followUserId === userId
+	const dragging = !!guildId && drags.get(guildId) === userId
+	const waking = guildId ? running.get(guildId) : undefined
+
+	return (
+		<Design.TableRowGroup title="C4 Actions">
+			<Design.TableRow
+				label={following ? `Stop following ${name}` : 'Follow in voice'}
+				subLabel={following ? 'You join every channel they join' : 'Join the same voice channel as them'}
+				onPress={() => {
+					if (following) {
+						followUserId = ''
+						say('Unfollowed', false)
+						bump()
+						return
+					}
+					followUserId = userId
+					replyTo = true
+					try {
+						say(`Following ${name}`, false)
+						if (current.executeOnFollow) triggerFollow()
+					} finally {
+						replyTo = false
+					}
+					bump()
+				}}
+			/>
+			{guildId && (
+				<Design.TableRow
+					label={dragging ? `Stop dragging ${name}` : 'Drag with me'}
+					subLabel="Needs Move Members. They follow every voice channel you join."
+					onPress={() => (dragging ? stopDrag(guildId) : startDrag(guildId, userId))}
+				/>
+			)}
+			{guildId && (
+				<Design.TableRow
+					label={waking ? 'Stop wake-up' : 'Wake up (fi9)'}
+					subLabel="Needs Move Members. Moves them through the voice channels, then back."
+					onPress={() => {
+						if (waking) {
+							waking.stop = true
+							return
+						}
+						wake(guildId, userId, 1, m => say(m)).catch(() =>
+							say('Something went wrong, stopped'),
+						)
+					}}
+				/>
+			)}
+		</Design.TableRowGroup>
+	)
+}
+
 export default plugin<{ jsonStorage: Storage }>({
 	jsonStorage: { default: DEFAULTS, load: true },
 
@@ -589,6 +708,46 @@ export default plugin<{ jsonStorage: Storage }>({
 			onFluxEventDispatched('VOICE_STATE_UPDATES', onVoiceStateUpdates),
 			onFluxEventDispatched('VOICE_STATE_UPDATES', onDragVoiceUpdates),
 		)
+
+		// Add the C4 Actions group under Moderator Actions in the user profile sheet.
+		let unpatch: (() => void) | undefined
+		try {
+			// 4 = FilterScopes.Initialized
+			const filter = createFilterGenerator<[]>(
+				(_args, _id, exports) =>
+					exports?.default?.name === 'UserProfileModeratorActions',
+				() => 'c4.userProfileModeratorActions',
+				4,
+			)()
+			const stopWaiting = waitForModules(filter, (exp: any) => {
+				try {
+					unpatch = instead(exp, 'default', function (this: any, args: any[], original: any) {
+						const res = original.apply(this, args)
+						try {
+							const props = args[0]
+							const uid = pickUserId(props)
+							profileStatus = `hooked. last props: ${keysOfObj(props)} | user: ${uid ?? 'not found'}`
+							if (!uid) return res
+							return (
+								<Fragment>
+									{res}
+									<ProfileActions userId={uid} guildHint={pickGuildId(props)} />
+								</Fragment>
+							)
+						} catch (e: any) {
+							profileStatus = `render error: ${String(e?.message ?? e)}`
+							return res
+						}
+					})
+					profileStatus = 'hooked, open someone\'s profile'
+				} catch (e: any) {
+					profileStatus = `could not patch: ${String(e?.message ?? e)}`
+				}
+			})
+			cleanup(stopWaiting, () => unpatch?.())
+		} catch (e: any) {
+			profileStatus = `could not set up: ${String((e as any)?.message ?? e)}`
+		}
 	},
 
 	stop() {
@@ -830,6 +989,10 @@ export default plugin<{ jsonStorage: Storage }>({
 							}}
 						/>
 					</Design.Stack>
+
+					<Design.Text variant="text-xs/normal" selectable>
+						{`Profile buttons: ${profileStatus}`}
+					</Design.Text>
 
 					{logs.length > 0 && (
 						<Design.Card>
