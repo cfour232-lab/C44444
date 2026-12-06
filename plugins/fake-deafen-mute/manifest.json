@@ -4,7 +4,7 @@
 	"name": "Fake Deafen Mute",
 	"description": "Fake mute/deafen, follow a user into voice, wake-up and drag (need Move Members). Also adds a C4 Actions group to the user profile sheet.",
 	"author": "C4",
-	"version": "1.2.1",
+	"version": "1.2.2",
 	"dependencies": {
 		"valenced.api": {
 			"version": ">=1 <2"

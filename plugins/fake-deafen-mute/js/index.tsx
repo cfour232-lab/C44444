@@ -736,66 +736,54 @@ export default plugin<{ jsonStorage: Storage }>({
 		)
 
 		// Add a Fake Deafen switch under the normal Deafen switch of the voice panel.
-		// The switch component is patched where it is defined AND where it is re-exported,
-		// because the voice panel may import it from either.
+		// Instead of patching one component (its name is unknown), watch the React elements
+		// Discord creates: the one whose text is "Deafen" / "Disables all sound" gets our row next to it.
 		try {
-			const patchedExports = new WeakSet<object>()
-			const seenLabels: string[] = []
-			let rows = 0
-			const unpatches: Array<() => void> = []
-
-			const wrap = (exp: any, key: string) => {
-				try {
-					if (patchedExports.has(exp) || typeof exp?.[key] !== 'function') return
-					patchedExports.add(exp)
+			const rt = lookupModule(withProps('jsx', 'jsxs'))[0] as any
+			if (!rt) {
+				deafenStatus = 'react jsx runtime not found'
+			} else {
+				let seen = 0
+				const unpatches: Array<() => void> = []
+				const isDeafenRow = (props: any) => {
+					if (!props || typeof props !== 'object') return false
+					const t = props.label ?? props.title
+					if (t !== 'Deafen') return false
+					for (const k of ['subLabel', 'description', 'subtitle']) {
+						if (typeof props[k] === 'string' && /disables all sound/i.test(props[k]))
+							return true
+					}
+					return false
+				}
+				for (const key of ['jsx', 'jsxs']) {
+					if (typeof rt[key] !== 'function') continue
 					unpatches.push(
-						instead(exp, key, function (this: any, args: any[], original: any) {
-							const res = original.apply(this, args)
+						instead(rt, key, function (this: any, args: any[], original: any) {
+							const el = original.apply(this, args)
 							try {
-								const p = args[0]
-								const label =
-									typeof p?.label === 'string' ? p.label : `<${typeof p?.label}>`
-								if (seenLabels.length < 12 && !seenLabels.includes(label))
-									seenLabels.push(label)
-								const sub = typeof p?.subLabel === 'string' ? p.subLabel : ''
-								if (label === 'Deafen' || /disables all sound/i.test(sub)) {
-									rows++
-									deafenStatus = `row added (${rows})`
-									return (
-										<Fragment>
-											{res}
-											<FakeDeafenRow />
-										</Fragment>
-									)
+								const props = args[1]
+								if (isDeafenRow(props)) {
+									const t = args[0]
+									const tname =
+										typeof t === 'string' ? t : (t?.displayName ?? t?.name ?? typeof t)
+									seen++
+									deafenStatus = `row added (${seen}) next to <${tname}> with props: ${keysOfObj(props)}`
+									return original.call(this, Fragment, {
+										children: [el, original.call(this, FakeDeafenRow, {})],
+									})
 								}
-								deafenStatus = `hooked ${unpatches.length} place(s), no Deafen row yet. switches seen: ${seenLabels.join(' | ')}`
 							} catch (e: any) {
 								deafenStatus = `render error: ${String(e?.message ?? e)}`
 							}
-							return res
+							return el
 						}),
 					)
-				} catch (e: any) {
-					deafenStatus = `could not patch: ${String(e?.message ?? e)}`
 				}
+				cleanup(() => {
+					for (const u of unpatches) u()
+				})
+				deafenStatus = `hooked ${unpatches.length} jsx function(s), open the voice panel`
 			}
-
-			// 4 = FilterScopes.Initialized
-			const filter = createFilterGenerator<[]>(
-				(_args, _id, exports) =>
-					typeof exports?.TableSwitchRow === 'function' ||
-					exports?.default?.name === 'TableSwitchRow',
-				() => 'c4.tableSwitchRow',
-				4,
-			)()
-			const stopWaiting = waitForModules(filter, (exp: any) => {
-				if (typeof exp?.TableSwitchRow === 'function') wrap(exp, 'TableSwitchRow')
-				if (exp?.default?.name === 'TableSwitchRow') wrap(exp, 'default')
-			})
-			cleanup(stopWaiting, () => {
-				for (const u of unpatches) u()
-			})
-			deafenStatus = 'waiting: open the voice panel once'
 		} catch (e: any) {
 			deafenStatus = `could not hook: ${String(e?.message ?? e)}`
 		}
