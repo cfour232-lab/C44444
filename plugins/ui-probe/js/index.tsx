@@ -8,7 +8,10 @@ import { ScrollView } from 'react-native'
 
 // Names that could be the profile sheet or its moderator actions.
 const NAME_RE =
-	/Deafen|VoiceSettings|VoiceControls|CallControl|VoicePanel|VoiceChannelSheet|VoiceBottomSheet|ConnectedVoice|NoiseSuppression|ForDevelopers|ActivityLogs|VoiceActionSheet|ChannelCallSheet|CallSheet|VoiceAndVideo|Moderat|UserProfile.*Voice/i
+	/VoiceChanger|VoiceEffect|VoiceFilter|Voicemod|VoiceMask|PitchShift|setPitch|AudioEffect|Soundboard|Clips|Clip[A-Z]|Reverb|Robot|Distort|InputVolume|NoiseSuppress|setNoise|setEchoCancel|AudioSubsystem|MediaEngine/i
+
+// Native modules that could hold the audio engine.
+const NATIVE_RE = /voice|audio|media|rtc|sound|clip|record|webrtc|dcd/i
 
 // What the Moderator Actions group received the last time it rendered.
 let captured = ''
@@ -54,16 +57,24 @@ function scan(): string {
 					fname = typeof v === 'function' ? (v.displayName ?? v.name ?? '') : ''
 				} catch {}
 				if (NAME_RE.test(k) || NAME_RE.test(fname))
-					hits.add(`module ${id}: ${k}${fname && fname !== k ? ` (fn ${fname})` : ''}`)
+					hits.add(`m${id}: ${k}${fname && fname !== k ? ` (fn ${fname})` : ''}`)
 			}
 		}
 	} catch (e: any) {
 		hits.add(`scan error: ${String(e?.message ?? e)}`)
 	}
+	let natives = ''
+	try {
+		const proxy = (globalThis as any).nativeModuleProxy
+		natives = Object.keys(proxy ?? {})
+			.filter(k => NATIVE_RE.test(k))
+			.join(', ')
+	} catch {}
 	return [
 		`modules scanned: ${count}`,
+		`native modules: ${natives || 'none visible'}`,
 		`matches: ${hits.size}`,
-		...[...hits].slice(0, 80),
+		...[...hits].slice(0, 120),
 		'',
 		'MODERATOR ACTIONS GROUP',
 		captured || 'not seen yet: open the profile of someone in voice (where you see Moderator Actions), then come back and press Scan again',
@@ -112,7 +123,7 @@ export default plugin({
 			<ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
 				<Design.Stack spacing={12}>
 					<Design.Text variant="text-sm/normal">
-						1) Join a voice channel and open the voice panel (the one with Deafen, Noise Suppression, For Developers). 2) Open Valenced settings again and press Scan. 3) Copy and send the result.
+						1) Join a voice channel and open the voice panel once. 2) Press Scan here. 3) Copy and send the result.
 					</Design.Text>
 					<Design.Button text="Scan" variant="primary" onPress={() => setText(scan())} />
 					{text !== '' && (

@@ -4,7 +4,7 @@
 	"name": "UI Probe",
 	"description": "Read-only helper: lists Discord profile/moderation components and what the Moderator Actions group receives, so buttons can be added there. Changes nothing.",
 	"author": "C4",
-	"version": "1.1.0",
+	"version": "1.2.0",
 	"dependencies": {
 		"valenced.api": {
 			"version": ">=1 <2"
