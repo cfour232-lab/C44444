@@ -81,6 +81,53 @@ function scan(): string {
 	].join('\n')
 }
 
+
+const SKIP_FN_KEYS = ['length', 'name', 'prototype', 'arguments', 'caller']
+
+/** Lists what the given Metro modules export (names only, nothing is called). */
+function inspect(ids: number[]): string {
+	const want = new Set(ids)
+	const out: string[] = []
+	const found = new Set<number>()
+	try {
+		for (const [exp, id] of lookupModules(withProps('default'), {
+			initialize: false,
+		} as any) as Iterable<[any, number]>) {
+			if (!want.has(id)) continue
+			found.add(id)
+			out.push(`MODULE ${id}`)
+			out.push(`  exports: ${keysOf(exp, 50)}`)
+			const d = exp?.default
+			try {
+				if (typeof d === 'function') {
+					out.push(`  default: function ${d.name} (${d.length} args)`)
+					const own = Object.getOwnPropertyNames(d).filter(k => !SKIP_FN_KEYS.includes(k))
+					if (own.length) out.push(`  default props: ${own.slice(0, 60).join(', ')}`)
+					const proto = Object.getOwnPropertyNames(d.prototype ?? {}).filter(k => k !== 'constructor')
+					if (proto.length) out.push(`  default methods: ${proto.slice(0, 80).join(', ')}`)
+				} else if (d && typeof d === 'object') {
+					out.push(`  default object keys: ${keysOf(d, 80)}`)
+					const proto = Object.getOwnPropertyNames(Object.getPrototypeOf(d) ?? {}).filter(k => k !== 'constructor')
+					if (proto.length) out.push(`  default methods: ${proto.slice(0, 80).join(', ')}`)
+				}
+			} catch {}
+			for (const k of Object.keys(exp ?? {}).filter(k => k !== 'default').slice(0, 20)) {
+				const v = exp[k]
+				if (typeof v === 'function') {
+					const own = Object.getOwnPropertyNames(v).filter(x => !SKIP_FN_KEYS.includes(x))
+					const proto = Object.getOwnPropertyNames(v.prototype ?? {}).filter(x => x !== 'constructor')
+					if (own.length || proto.length)
+						out.push(`  ${k}: ${[...own, ...proto.map(p => `#${p}`)].slice(0, 40).join(', ')}`)
+				}
+			}
+		}
+	} catch (e: any) {
+		out.push(`inspect error: ${String(e?.message ?? e)}`)
+	}
+	for (const id of ids) if (!found.has(id)) out.push(`MODULE ${id}: not found (open the voice panel / a clip first, then try again)`)
+	return out.join('\n')
+}
+
 export default plugin({
 	start({ cleanup }) {
 		captured = ''
@@ -119,6 +166,7 @@ export default plugin({
 
 	SettingsComponent() {
 		const [text, setText] = useState('')
+		const [ids, setIds] = useState('5738, 19295, 18485, 15777')
 		return (
 			<ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
 				<Design.Stack spacing={12}>
@@ -126,6 +174,26 @@ export default plugin({
 						1) Join a voice channel and open the voice panel once. 2) Press Scan here. 3) Copy and send the result.
 					</Design.Text>
 					<Design.Button text="Scan" variant="primary" onPress={() => setText(scan())} />
+					<Design.TextInput
+						label="Module IDs to inspect"
+						value={ids}
+						onChange={setIds}
+						isClearable
+					/>
+					<Design.Button
+						text="Inspect these modules"
+						variant="secondary"
+						onPress={() =>
+							setText(
+								inspect(
+									ids
+										.split(/[ ,]+/)
+										.map(x => Number(x))
+										.filter(n => Number.isFinite(n) && n > 0),
+								),
+							)
+						}
+					/>
 					{text !== '' && (
 						<Design.Card>
 							<Design.Stack spacing={8} style={{ padding: 12 }}>
