@@ -100,13 +100,13 @@
       "description": "Read-only helper: lists Discord profile/moderation components and what the Moderator Actions group receives, so buttons can be added there. Changes nothing.",
       "author": "C4",
       "channels": {
-        "latest": "1.1.0"
+        "latest": "1.2.0"
       },
       "versions": {
-        "1.1.0": {
-          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.ui-probe@1.1.0.zip",
-          "sha256": "d07796d58a20dca78abe99dd620558e2530047715452fbefe159299e0ff53329",
-          "size": 2437,
+        "1.2.0": {
+          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.ui-probe@1.2.0.zip",
+          "sha256": "120cfdd804cac8b9ef2bcdd1f2666e99968bd8453eeefce70cc3fc4cfc60828c",
+          "size": 2519,
           "dependencies": {
             "valenced.api": {
               "version": ">=1 <2"
