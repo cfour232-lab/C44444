@@ -1,5 +1,6 @@
 import { Design } from '@valenced/discord/design'
 import { Clipboard } from '@valenced/externals/react-native-clipboard'
+import { Stores } from '@valenced/discord/flux'
 import { lookupModules } from '@valenced/modules/finders'
 import { withProps } from '@valenced/modules/finders/filters'
 import { before } from '@valenced/patcher'
@@ -128,6 +129,59 @@ function inspect(ids: number[]): string {
 	return out.join('\n')
 }
 
+
+const ENGINE_METHODS = [
+	'hasClipsV3Support',
+	'setClipsRecordingEnabled',
+	'setClipBufferLength',
+	'saveClipEx',
+	'exportClipToFile',
+	'startLocalAudioRecording',
+	'stopLocalAudioRecording',
+	'startRecordingRawSamples',
+	'stopRecordingRawSamples',
+	'applyMediaFilterSettings',
+	'setNcModels',
+	'setAudioMixerOptions',
+	'setLoopback',
+	'getAudioSubsystem',
+	'getAudioLayer',
+	'getLoopback',
+]
+// Only getters: nothing here starts, stops or changes anything.
+const SAFE_CALLS = ['hasClipsV3Support', 'getAudioSubsystem', 'getAudioLayer', 'getLoopback']
+
+const withTimeout = (p: any, ms = 1500) =>
+	Promise.race([Promise.resolve(p), new Promise(r => setTimeout(() => r('(no answer)'), ms))])
+
+/** Read-only check of the media engine: which functions exist, how many args, and the safe getters. */
+async function engineCheck(): Promise<string> {
+	const out: string[] = []
+	let engine: any
+	try {
+		engine = (Stores as Record<string, any>).MediaEngineStore?.getMediaEngine?.()
+	} catch {}
+	if (!engine) return 'No media engine yet: join a voice channel first, then press again.'
+
+	out.push(`engine: ${engine?.constructor?.name ?? typeof engine}`)
+	for (const m of ENGINE_METHODS) {
+		const f = engine[m]
+		out.push(`${m}: ${typeof f === 'function' ? `function (${f.length} args)` : typeof f}`)
+	}
+	out.push('')
+	out.push('SAFE GETTERS')
+	for (const m of SAFE_CALLS) {
+		try {
+			if (typeof engine[m] !== 'function') continue
+			const r = await withTimeout(engine[m]())
+			out.push(`${m}() = ${typeof r === 'object' ? JSON.stringify(r)?.slice(0, 200) : String(r)}`)
+		} catch (e: any) {
+			out.push(`${m}() failed: ${String(e?.message ?? e)}`)
+		}
+	}
+	return out.join('\n')
+}
+
 export default plugin({
 	start({ cleanup }) {
 		captured = ''
@@ -179,6 +233,11 @@ export default plugin({
 						value={ids}
 						onChange={setIds}
 						isClearable
+					/>
+					<Design.Button
+						text="Check the media engine (read-only)"
+						variant="secondary"
+						onPress={async () => setText(await engineCheck())}
 					/>
 					<Design.Button
 						text="Inspect these modules"
