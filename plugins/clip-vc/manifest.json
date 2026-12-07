@@ -1,0 +1,19 @@
+{
+	"format": 1,
+	"id": "c4.clip-vc",
+	"name": "Clip VC",
+	"description": "Mark the moments you want to keep while you record a voice chat with any recorder. One tap saves a marker (time + the last N seconds), with a list to copy for your editor.",
+	"author": "C4",
+	"version": "1.0.0",
+	"dependencies": {
+		"valenced.api": {
+			"version": ">=1 <2"
+		},
+		"discord": {
+			"version": "*"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}
