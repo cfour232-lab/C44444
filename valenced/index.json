@@ -118,6 +118,52 @@
         }
       }
     },
+    "c4.rich-presence": {
+      "name": "Rich Presence",
+      "description": "Custom Rich Presence: pick the type (Playing, Listening, Watching...), text, images, timer and up to two link buttons. Re-applied after reconnects.",
+      "author": "C4",
+      "channels": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.rich-presence@1.0.0.zip",
+          "sha256": "24640717a686adec5f3f1b3485311f3f63dd9fe543e2386a9584978d8c6cf18f",
+          "size": 3325,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        }
+      }
+    },
+    "c4.soundpad": {
+      "name": "Soundpad",
+      "description": "A soundpad built on Discord's Soundboard: pin your favourite sounds, play them in your voice channel with one tap, and upload new sounds from a link to a server you manage.",
+      "author": "C4",
+      "channels": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "url": "https://cfour232-lab.github.io/C44444/valenced/c4.soundpad@1.0.0.zip",
+          "sha256": "2cd1299890dbf872bcc267aa6a8118f55e712f17c679e3aa76e4aece162f6de1",
+          "size": 4398,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        }
+      }
+    },
     "c4.ui-probe": {
       "name": "UI Probe",
       "description": "Read-only helper: lists Discord profile/moderation components and what the Moderator Actions group receives, so buttons can be added there. Changes nothing.",
