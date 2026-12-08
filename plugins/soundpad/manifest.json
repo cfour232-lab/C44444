@@ -1,0 +1,19 @@
+{
+	"format": 1,
+	"id": "c4.soundpad",
+	"name": "Soundpad",
+	"description": "A soundpad built on Discord's Soundboard: pin your favourite sounds, play them in your voice channel with one tap, and upload new sounds from a link to a server you manage.",
+	"author": "C4",
+	"version": "1.0.0",
+	"dependencies": {
+		"valenced.api": {
+			"version": ">=1 <2"
+		},
+		"discord": {
+			"version": "*"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}

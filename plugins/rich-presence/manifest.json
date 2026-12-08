@@ -1,0 +1,19 @@
+{
+	"format": 1,
+	"id": "c4.rich-presence",
+	"name": "Rich Presence",
+	"description": "Custom Rich Presence: pick the type (Playing, Listening, Watching...), text, images, timer and up to two link buttons. Re-applied after reconnects.",
+	"author": "C4",
+	"version": "1.0.0",
+	"dependencies": {
+		"valenced.api": {
+			"version": ">=1 <2"
+		},
+		"discord": {
+			"version": "*"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}
